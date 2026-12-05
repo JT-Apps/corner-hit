@@ -11,11 +11,15 @@ function xpm(columns, rows, palette, inkCount, pixels) {
   return BASE + columns + " " + rows + " " + inkCount + " 1\n" + palette + pixels;
 }
 
-function addGlint(rows, corner, ink) {
+function addCornerMark(rows, corner, ink) {
   const bottom = corner >= 2;
   const right = corner % 2 === 1;
-  const offset = (bottom ? (height - 1) * (width + 1) : 0) + (right ? width - 1 : 0);
-  return rows.slice(0, offset) + ink + rows.slice(offset + 1);
+  const stride = width + 1;
+  const edgeRow = bottom ? (height - 1) * stride : 0;
+  const horizontal = edgeRow + (right ? width - 2 : 0);
+  const vertical = edgeRow + (bottom ? -stride : stride) + (right ? width - 1 : 0);
+  const edge = rows.slice(0, horizontal) + ink + ink + rows.slice(horizontal + 2);
+  return edge.slice(0, vertical) + ink + edge.slice(vertical + 1);
 }
 
 function makeStyle(sprite) {
@@ -28,7 +32,7 @@ function makeStyle(sprite) {
       const frame = sprite[phase];
       if (paint < 0) {
         if (light >= 0) {
-          return xpm(width, height, frame.whitePalette, 3, addGlint(frame.whiteRows, light, "+"));
+          return xpm(width, height, frame.whitePalette, 3, addCornerMark(frame.whiteRows, light, "+"));
         }
         return frame.white;
       }
@@ -43,7 +47,7 @@ function makeStyle(sprite) {
       const palette = palettes[phase];
       if (light >= 0) {
         return xpm(width, height, palette + GLINT, frame.rainbowInkCount + 1,
-          addGlint(frame.rainbowRows, light, "@"));
+          addCornerMark(frame.rainbowRows, light, "@"));
       }
       if (rainbow[phase] === undefined) {
         rainbow[phase] = xpm(frame.columns, height, palette, frame.rainbowInkCount, frame.rainbowRows);

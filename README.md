@@ -1,10 +1,12 @@
 # Corner Hit
 
-The BUSY logo bounces around your BUSY Bar, with the slow suspense of a DVD-era screensaver. Every so often it finally lands in a corner.
+**It does hit the corner. You just never know when.**
 
-Turn the wheel clockwise for the regular BUSY badge and counterclockwise for the DVD-style BUSY wordmark. Press the wheel for rainbow. Press Start to show a dim clock or Back to exit. The first launch shows the DVD-style wordmark in white on black, and your choices carry across launches.
+[Watch a near miss and a real hit at regular speed](demo/corner-hit.mp4).
 
-Both 30×10 styles follow the same path when you switch. The logo glides in horizontal half-pixel steps and reflects off the edges. Every run takes a different amount of time before the exact corner LED lights and the logo bounces away.
+Turn the wheel clockwise for the regular BUSY badge and counterclockwise for the DVD-style BUSY wordmark. Press the wheel for rainbow. Press Start for the dim front clock and the rear clock with the last hit. Back exits. The first launch shows the DVD-style wordmark in white on black, and your choices carry across launches.
+
+Both 30×10 styles follow the same path when you switch. The logo glides in horizontal half-pixel steps and reflects off the edges. Every run takes a different amount of time before the three-LED mark lights at a real hit. The rear clock remembers the location and time of the most recent hit.
 
 ```sh
 npm ci

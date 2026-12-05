@@ -1,12 +1,12 @@
 {
   "name": "corner-hit",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "artwork:generate": "node tools/display-assets.mjs",
     "build": "busy-cli build",
-    "test": "node --test test/motion.test.js",
+    "test": "node --test \"test/*.test.js\"",
     "app:install": "busy-cli app install",
     "app:run": "busy-cli app run",
     "app:stop": "busy-cli app stop"

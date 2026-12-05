@@ -1,8 +1,8 @@
 const HORIZONTAL_SPEED = 16.5; // LEDs per second
 const MIN_VERTICAL_SPEED = 4.8;
 const MAX_VERTICAL_SPEED = 8.0;
-const CORNER_HOLD_MS = 230;
-const CORNER_LIGHT_MS = 140;
+const CORNER_HOLD_MS = 270;
+const CORNER_LIGHT_MS = 200;
 
 function gcd(a, b) {
   while (b !== 0) {
@@ -40,6 +40,7 @@ export function createMotion(maxX, maxY, paletteSize, random = Math.random) {
 
   return {
     step(ms) {
+      const wasInFlight = elapsed < leg.durationMs;
       elapsed += ms;
       if (elapsed >= leg.durationMs + CORNER_HOLD_MS) {
         const fromRight = leg.across % 2 ? !leg.fromRight : leg.fromRight;
@@ -67,10 +68,10 @@ export function createMotion(maxX, maxY, paletteSize, random = Math.random) {
       }
 
       const hits = Math.floor(across) + Math.floor(down) - (corner ? 1 : 0);
-      const light = corner && elapsed < leg.durationMs + CORNER_LIGHT_MS
-        ? (y === 0 ? 0 : 2) + (x2 === 0 ? 0 : 1)
-        : -1;
-      return { x2, y, corner, light, color: (leg.color + hits) % paletteSize };
+      const cornerIndex = corner ? (y === 0 ? 0 : 2) + (x2 === 0 ? 0 : 1) : -1;
+      const light = elapsed < leg.durationMs + CORNER_LIGHT_MS ? cornerIndex : -1;
+      const strike = wasInFlight ? cornerIndex : -1;
+      return { x2, y, corner, light, strike, color: (leg.color + hits) % paletteSize };
     },
   };
 }

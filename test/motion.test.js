@@ -45,10 +45,12 @@ test("long runs reflect within the display and visit real corners at irregular i
       const onBothEdges = (frame.x2 === 0 || frame.x2 === maxX * 2)
         && (frame.y === 0 || frame.y === maxY);
       assert.equal(onBothEdges, frame.corner);
+      const cornerIndex = frame.corner ? (frame.y === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1) : -1;
       if (frame.light >= 0) {
         assert.equal(frame.corner, true);
-        assert.equal(frame.light, (frame.y === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1));
+        assert.equal(frame.light, cornerIndex);
       }
+      assert.equal(frame.strike, previous.corner ? -1 : cornerIndex);
 
       if (frame.corner && !previous.corner) {
         assert.ok(t - lastHit >= 50000 && t - lastHit <= 133000);
@@ -59,8 +61,7 @@ test("long runs reflect within the display and visit real corners at irregular i
       }
       if (frame.corner) heldFor += delta;
       if (previous.corner && !frame.corner) {
-        assert.ok(heldFor >= 150 && heldFor <= 305);
-        assert.equal(previous.light, -1);
+        assert.ok(heldFor >= 190 && heldFor <= 350);
         heldFor = 0;
       }
       previous = frame;
@@ -69,6 +70,25 @@ test("long runs reflect within the display and visit real corners at irregular i
   }
   assert.equal(seen.size, 4);
   assert.ok(times.size >= 40);
+});
+
+test("a strike lights for 200 ms, holds for 270 ms, and rebounds without another strike", () => {
+  const motion = createMotion(maxX, maxY, colorCount, seeded(27));
+  let arrival = motion.step(0);
+  for (let t = 0; arrival.strike === -1 && t < 133000; t++) arrival = motion.step(1);
+  assert.ok(arrival.strike >= 0);
+  assert.equal(arrival.light, arrival.strike);
+  assert.equal(motion.step(0).strike, -1);
+  assert.equal(motion.step(199).light, arrival.strike);
+  const afterLight = motion.step(1);
+  assert.equal(afterLight.light, -1);
+  assert.equal(afterLight.corner, true);
+  assert.equal(motion.step(69).corner, true);
+  const rebound = motion.step(1);
+  assert.equal(rebound.corner, false);
+  assert.equal(rebound.light, -1);
+  assert.equal(rebound.strike, -1);
+  assert.ok(rebound.x2 !== arrival.x2 || rebound.y !== arrival.y);
 });
 
 function readXpm(xpm, phase) {
@@ -120,17 +140,23 @@ test("horizontal interpolation conserves white coverage in both phases", () => {
   }
 });
 
-test("the hit flash lights just the contacted corner pixel in both palettes", () => {
+test("the hit mark lights the exact corner and its two edge neighbors", () => {
   for (const { bitmap } of Object.values(styles)) {
-    for (const paint of [-1, 0]) {
+    for (let paint = -1; paint < colorCount; paint++) {
       const resting = readXpm(bitmap(paint, 0, -1), 0).join("");
       for (let corner = 0; corner < 4; corner++) {
-        const hit = readXpm(bitmap(paint, 0, corner), 0).join("");
-        const offset = (corner >= 2 ? (height - 1) * width : 0) + (corner % 2 ? width - 1 : 0);
+        const bitmapData = bitmap(paint, 0, corner);
+        const hit = readXpm(bitmapData, 0).join("");
+        const bottom = corner >= 2;
+        const right = corner % 2 === 1;
+        const offset = (bottom ? (height - 1) * width : 0) + (right ? width - 1 : 0);
+        const mark = new Set([offset, offset + (right ? -1 : 1), offset + (bottom ? -width : width)]);
+        const ink = paint < 0 ? "+" : "@";
         assert.equal(resting[offset], ".");
-        assert.equal(hit[offset], paint < 0 ? "+" : "@");
-        assert.equal(hit.slice(0, offset) + hit.slice(offset + 1),
-          resting.slice(0, offset) + resting.slice(offset + 1));
+        assert.match(bitmapData, paint < 0 ? /^\+ c #FFF$/m : /^@ c #FFF$/m);
+        for (let index = 0; index < hit.length; index++) {
+          assert.equal(hit[index], mark.has(index) ? ink : resting[index]);
+        }
       }
     }
   }
