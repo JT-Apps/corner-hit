@@ -95,7 +95,7 @@ async function frame() {
     }
   } catch (error) {
     if (!reportedError) {
-      console.warn("Corner Hit: " + String(error));
+      console.error("Corner Hit: " + String(error));
       reportedError = true;
     }
   }
