@@ -1,4 +1,4 @@
-import manifest from "./appmeta/manifest.json";
+import manifest from "./appmeta/manifest.json" with { type: "json" };
 import { hitTimeText, parseDeviceTime, readHit } from "./clock.js";
 import { createMotion } from "./motion.js";
 import { colorCount, height, styles, width } from "./display.js";
@@ -101,11 +101,10 @@ function preferenceChanged(key, enabled) {
   wake();
 }
 
-function rememberTimer(deadline) {
+function saveTimer(deadline) {
   timerDeadline = deadline;
-  if (deadline === null) remember("timer-deadline", "");
-  else if (deadline === TIMER_DONE) remember("timer-deadline", "done");
-  else remember("timer-deadline", String(deadline));
+  const stored = deadline === null ? "" : deadline === TIMER_DONE ? "done" : String(deadline);
+  writeStored("timer-deadline", stored);
 }
 
 function saveState() {
@@ -121,6 +120,20 @@ function saveState() {
   }
 }
 
+function invalidateDisplay() {
+  sentLogo = "";
+  sentClock = null;
+  sentRear = null;
+  sentTimerSeconds = null;
+}
+
+function clearElements(elementIds) {
+  return fetch(API + "display/draw", {
+    method: "DELETE",
+    body: JSON.stringify({ application_name: manifest.id, element_ids: elementIds }),
+  });
+}
+
 async function frame() {
   frameTimeout = undefined;
   if (stopped) return;
@@ -133,7 +146,7 @@ async function frame() {
   if (elapsed < 0) refreshClockAt = 0;
   const rebasedDeadline = rebaseTimer(timerDeadline, now, now - lastTimerTick);
   lastTimerTick = now;
-  if (rebasedDeadline !== timerDeadline) rememberTimer(rebasedDeadline);
+  if (rebasedDeadline !== timerDeadline) saveTimer(rebasedDeadline);
   if (position.strike >= 0) {
     lastHit = { corner: position.strike, at: now };
     lastHitText = hitTimeText(lastHit, clockOffset);
@@ -152,7 +165,7 @@ async function frame() {
   const lastCorner = lastHit ? lastHit.corner : -1;
   const countdown = timerView(timerDeadline, now);
   if (countdown && countdown.done && timerDeadline !== TIMER_DONE) {
-    rememberTimer(TIMER_DONE);
+    saveTimer(TIMER_DONE);
   }
   let nextRear = null;
   if (countdown) nextRear = "timer|" + countdown.seconds;
@@ -185,7 +198,11 @@ async function frame() {
         method: "POST",
         body: JSON.stringify({ application_name: manifest.id, elements }),
       });
-      if (!response.ok) throw new Error("Display returned HTTP " + response.status);
+      if (!response.ok) {
+        // A higher-priority canvas can replace all the app's visible elements.
+        if (response.status === 409) invalidateDisplay();
+        throw new Error("Display returned HTTP " + response.status);
+      }
       sentLogo = nextLogo;
       if (nextClock !== null) sentClock = nextClock;
       if (nextRear !== null) {
@@ -193,22 +210,28 @@ async function frame() {
         sentTimerSeconds = countdown ? countdown.seconds : null;
       }
     }
-    if (clearClock || clearRear) {
+    if (!stopped && (clearClock || clearRear)) {
       const elementIds = clearClock ? ["clock"] : [];
       if (clearRear) elementIds.push(...rearIds);
-      const response = await fetch(API + "display/draw", {
-        method: "DELETE",
-        body: JSON.stringify({ application_name: manifest.id, element_ids: elementIds }),
-      });
-      if (!response.ok) throw new Error("Display clear returned HTTP " + response.status);
-      if (clearClock) {
+      const response = await clearElements(elementIds);
+      if (response.status === 400 && !stopped) {
+        // A missing ID rejects the entire selective delete. Rebuild our own canvas.
+        const reset = await clearElements();
+        if (!reset.ok) throw new Error("Display reset returned HTTP " + reset.status);
         clockAttached = false;
-        sentClock = null;
-      }
-      if (clearRear) {
         rearIds = null;
-        sentRear = null;
-        sentTimerSeconds = null;
+        invalidateDisplay();
+      } else {
+        if (!response.ok) throw new Error("Display clear returned HTTP " + response.status);
+        if (clearClock) {
+          clockAttached = false;
+          sentClock = null;
+        }
+        if (clearRear) {
+          rearIds = null;
+          sentRear = null;
+          sentTimerSeconds = null;
+        }
       }
     }
     reportedError = false;
@@ -245,7 +268,7 @@ const unbind = listen("input", (event) => {
   }
   if (event.key === "start" && event.action === "long") {
     lastTimerTick = Date.now();
-    rememberTimer(toggleTimer(timerDeadline, lastTimerTick));
+    saveTimer(toggleTimer(timerDeadline, lastTimerTick));
     wake();
     return;
   }
