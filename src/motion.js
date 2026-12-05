@@ -1,7 +1,8 @@
-const HORIZONTAL_SPEED = 16.5; // LEDs per second
+const HORIZONTAL_SPEED = 18; // LEDs per second
 const MIN_VERTICAL_SPEED = 4.8;
 const MAX_VERTICAL_SPEED = 8.0;
 const CORNER_HOLD_MS = 230;
+const CORNER_LIGHT_MS = 140;
 
 function gcd(a, b) {
   while (b !== 0) {
@@ -54,19 +55,22 @@ export function createMotion(maxX, maxY, paletteSize, random = Math.random) {
       const rawX = reflect(across, maxX, leg.fromRight);
       const rawY = reflect(down, maxY, leg.fromBottom);
       const corner = progress === 1;
-      let x = Math.round(rawX);
+      let x2 = Math.round(rawX * 2);
       let y = Math.round(rawY);
 
-      if (!corner && (x === 0 || x === maxX) && (y === 0 || y === maxY)) {
+      if (!corner && (x2 === 0 || x2 === maxX * 2) && (y === 0 || y === maxY)) {
         // Rounding two near-wall positions must never turn a near miss into a hit.
         const xTime = Math.abs(across - Math.round(across)) / leg.across;
         const yTime = Math.abs(down - Math.round(down)) / leg.down;
         if (xTime < yTime) y = y === 0 ? 1 : maxY - 1;
-        else x = x === 0 ? 1 : maxX - 1;
+        else x2 = x2 === 0 ? 1 : maxX * 2 - 1;
       }
 
       const hits = Math.floor(across) + Math.floor(down) - (corner ? 1 : 0);
-      return { x, y, corner, color: (leg.color + hits) % paletteSize };
+      const light = corner && elapsed < leg.durationMs + CORNER_LIGHT_MS
+        ? (y === 0 ? 0 : 2) + (x2 === 0 ? 0 : 1)
+        : -1;
+      return { x2, y, corner, light, color: (leg.color + hits) % paletteSize };
     },
   };
 }

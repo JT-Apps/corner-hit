@@ -5,7 +5,7 @@ import { colorCount, height, styles, width } from "./display.js";
 const API = "http://localhost/api/";
 const DISPLAY_WIDTH = 72;
 const DISPLAY_HEIGHT = 16;
-const FRAME_MS = 40;
+const FRAME_MS = 32;
 const motion = createMotion(DISPLAY_WIDTH - width, DISPLAY_HEIGHT - height, colorCount);
 
 function readPreference(key) {
@@ -29,14 +29,19 @@ let clockOn = readPreference("clock");
 let useBadge = readPreference("badge");
 let clockText = " ";
 let refreshClockAt = 0;
+let readingClock = false;
 let lastTick = Date.now();
 let timer;
 let stopped = false;
+let drawing = false;
+let queued = false;
+let preferencesToSave;
 let sentLogo = "";
 let sentClock = null;
 let reportedError = false;
 
 async function readClock() {
+  readingClock = true;
   refreshClockAt = Date.now() + 5000;
   try {
     const response = await fetch(API + "time");
@@ -44,23 +49,50 @@ async function readClock() {
     const value = await response.json();
     const local = /T(\d{2}:\d{2}):(\d{2})/.exec(value.timestamp);
     if (local) {
+      const changed = clockText !== local[1];
       clockText = local[1];
       refreshClockAt = Date.now() + Math.min(30000, (60 - Number(local[2])) * 1000);
+      if (changed && clockOn) wake();
     }
   } catch {
     // Retain the last known time and try again shortly.
+  } finally {
+    readingClock = false;
   }
+}
+
+function wake() {
+  if (stopped) return;
+  if (drawing) {
+    queued = true;
+    return;
+  }
+  if (timer !== undefined) clearTimeout(timer);
+  frame();
+}
+
+function preferenceChanged(key, enabled) {
+  if (!preferencesToSave) preferencesToSave = {};
+  preferencesToSave[key] = enabled;
+  wake();
+}
+
+function savePreferences() {
+  if (!preferencesToSave) return;
+  for (const key of Object.keys(preferencesToSave)) {
+    writePreference(key, preferencesToSave[key]);
+  }
+  preferencesToSave = undefined;
 }
 
 async function frame() {
   timer = undefined;
   if (stopped) return;
+  drawing = true;
+  queued = false;
   const now = Date.now();
   const position = motion.step(Math.min(140, Math.max(0, now - lastTick)));
   lastTick = now;
-
-  if (clockOn && now >= refreshClockAt) await readClock();
-  if (stopped) return;
 
   const elements = [];
   const nextClock = clockOn ? clockText : null;
@@ -72,13 +104,13 @@ async function frame() {
   }
 
   const paint = rainbow ? position.color : -1;
-  const nextLogo = position.x + "," + position.y + "," + paint + "," + useBadge;
+  const nextLogo = position.x2 + "," + position.y + "," + paint + "," + useBadge + "," + position.light;
   if (nextLogo !== sentLogo) {
     const style = useBadge ? styles.badge : styles.dvd;
     elements.push({
       id: "logo", type: "xpmbitmap", align: "top_left",
-      x: position.x, y: position.y, z_index: 1,
-      data: rainbow ? style.rainbows[paint] : style.white,
+      x: Math.floor(position.x2 / 2), y: position.y, z_index: 1,
+      data: style.bitmap(paint, position.x2 % 2 === 1, position.light),
     });
   }
 
@@ -100,31 +132,41 @@ async function frame() {
     }
   }
 
-  if (!stopped) timer = setTimeout(frame, Math.max(5, FRAME_MS - (Date.now() - now)));
+  drawing = false;
+  if (stopped) return;
+  if (queued) {
+    frame();
+    return;
+  }
+  savePreferences();
+  timer = setTimeout(frame, Math.max(3, FRAME_MS - (Date.now() - now)));
+  // A clock read can run while the next frame is waiting to be drawn.
+  if (clockOn && !readingClock && now >= refreshClockAt) readClock();
 }
 
 const unbind = listen("input", (event) => {
   if (event.key === "encoder") {
     if (event.action === "clockwise" && !useBadge) {
       useBadge = true;
-      writePreference("badge", useBadge);
+      preferenceChanged("badge", useBadge);
     } else if (event.action === "counterclockwise" && useBadge) {
       useBadge = false;
-      writePreference("badge", useBadge);
+      preferenceChanged("badge", useBadge);
     }
     return;
   }
   if (event.action !== "short") return;
   if (event.key === "ok") {
     rainbow = !rainbow;
-    writePreference("rainbow", rainbow);
+    preferenceChanged("rainbow", rainbow);
   } else if (event.key === "start") {
     clockOn = !clockOn;
     refreshClockAt = 0;
-    writePreference("clock", clockOn);
+    preferenceChanged("clock", clockOn);
   } else if (event.key === "back") {
     stopped = true;
     if (timer !== undefined) clearTimeout(timer);
+    savePreferences();
     unbind();
   }
 });

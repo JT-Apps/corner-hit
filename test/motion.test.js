@@ -29,26 +29,31 @@ test("long runs reflect within the display and visit real corners at irregular i
       const delta = 26 + Math.floor(random() * 51);
       t += delta;
       const frame = motion.step(delta);
-      assert.ok(frame.x >= 0 && frame.x <= maxX);
+      assert.ok(frame.x2 >= 0 && frame.x2 <= maxX * 2);
       assert.ok(frame.y >= 0 && frame.y <= maxY);
-      assert.ok(Math.abs(frame.x - previous.x) <= 2);
+      assert.ok(Math.abs(frame.x2 - previous.x2) <= 4);
       assert.ok(Math.abs(frame.y - previous.y) <= 2);
       assert.ok(frame.color >= 0 && frame.color < colorCount);
 
-      const onBothEdges = (frame.x === 0 || frame.x === maxX)
+      const onBothEdges = (frame.x2 === 0 || frame.x2 === maxX * 2)
         && (frame.y === 0 || frame.y === maxY);
       assert.equal(onBothEdges, frame.corner);
+      if (frame.light >= 0) {
+        assert.equal(frame.corner, true);
+        assert.equal(frame.light, (frame.y === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1));
+      }
 
       if (frame.corner && !previous.corner) {
         assert.ok(t - lastHit >= 50000 && t - lastHit <= 133000);
         times.add(Math.floor((t - lastHit) / 1000));
-        seen.add(frame.x + "," + frame.y);
+        seen.add(frame.x2 + "," + frame.y);
         lastHit = t;
         hitCount++;
       }
       if (frame.corner) heldFor += delta;
       if (previous.corner && !frame.corner) {
         assert.ok(heldFor >= 150 && heldFor <= 305);
+        assert.equal(previous.light, -1);
         heldFor = 0;
       }
       previous = frame;
@@ -59,31 +64,56 @@ test("long runs reflect within the display and visit real corners at irregular i
   assert.ok(times.size >= 40);
 });
 
-test("both styles fill the same bounce bounds and have valid white and rainbow masks", () => {
-  assert.notEqual(styles.dvd.white, styles.badge.white);
-  for (const { white, rainbows } of Object.values(styles)) {
-    assert.equal(rainbows.length, colorCount);
-    assert.equal(new Set(rainbows).size, colorCount);
-    for (const xpm of [white, ...rainbows]) {
-      const [signature, header, ...body] = xpm.split("\n");
-      const [columns, rows, inks, charsPerPixel] = header.split(" ").map(Number);
-      assert.equal(signature, "! XPM2");
-      assert.equal(columns, width);
-      assert.equal(rows, height);
-      assert.equal(charsPerPixel, 1);
-      assert.ok(inks <= 32);
-      assert.equal(body.length, inks + rows);
-      const alphabet = new Set(body.slice(0, inks).map((line) => line[0]));
-      assert.equal(alphabet.size, inks);
-      const pixels = body.slice(inks);
-      const lit = /[^.#]/;
-      assert.ok(lit.test(pixels[0]));
-      assert.ok(lit.test(pixels.at(-1)));
-      assert.ok(pixels.some((row) => lit.test(row[0])));
-      assert.ok(pixels.some((row) => lit.test(row.at(-1))));
-      for (const row of pixels) {
-        assert.equal(row.length, columns);
-        for (const ink of row) assert.ok(alphabet.has(ink));
+function readXpm(xpm, expectedWidth) {
+  const [signature, header, ...body] = xpm.split("\n");
+  const [columns, rows, inks, charsPerPixel] = header.split(" ").map(Number);
+  assert.equal(signature, "! XPM2");
+  assert.equal(columns, expectedWidth);
+  assert.equal(rows, height);
+  assert.equal(charsPerPixel, 1);
+  assert.ok(inks <= 32);
+  assert.equal(body.length, inks + rows);
+  const alphabet = new Set(body.slice(0, inks).map((line) => line[0]));
+  assert.equal(alphabet.size, inks);
+  const pixels = body.slice(inks);
+  const lit = /[^.#]/;
+  assert.ok(lit.test(pixels[0]));
+  assert.ok(lit.test(pixels.at(-1)));
+  assert.ok(pixels.some((row) => lit.test(row[0])));
+  assert.ok(pixels.some((row) => lit.test(row.at(-1))));
+  for (const row of pixels) {
+    assert.equal(row.length, columns);
+    for (const ink of row) assert.ok(alphabet.has(ink));
+  }
+  return pixels;
+}
+
+test("both styles have valid palettes at whole- and half-pixel positions", () => {
+  assert.notEqual(styles.dvd.bitmap(-1, false, -1), styles.badge.bitmap(-1, false, -1));
+  for (const { bitmap } of Object.values(styles)) {
+    const paints = new Set();
+    for (let paint = -1; paint < colorCount; paint++) {
+      const sharp = bitmap(paint, false, -1);
+      const softened = bitmap(paint, true, -1);
+      readXpm(sharp, width);
+      readXpm(softened, width + 1);
+      paints.add(sharp);
+    }
+    assert.equal(paints.size, colorCount + 1);
+  }
+});
+
+test("the hit flash lights just the contacted corner pixel in both palettes", () => {
+  for (const { bitmap } of Object.values(styles)) {
+    for (const paint of [-1, 0]) {
+      const resting = readXpm(bitmap(paint, false, -1), width).join("");
+      for (let corner = 0; corner < 4; corner++) {
+        const hit = readXpm(bitmap(paint, false, corner), width).join("");
+        const offset = (corner >= 2 ? (height - 1) * width : 0) + (corner % 2 ? width - 1 : 0);
+        assert.equal(resting[offset], ".");
+        assert.equal(hit[offset], paint < 0 ? "+" : "@");
+        assert.equal(hit.slice(0, offset) + hit.slice(offset + 1),
+          resting.slice(0, offset) + resting.slice(offset + 1));
       }
     }
   }
