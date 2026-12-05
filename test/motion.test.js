@@ -1,10 +1,17 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { colorCount, height, styles, width } from "../src/display.js";
 import { createMotion } from "../src/motion.js";
+import { generatedDisplayData } from "../tools/display-assets.mjs";
 
 const maxX = 72 - width;
 const maxY = 16 - height;
+
+test("the generated display masks match the editable artwork", () => {
+  const data = new URL("../src/display-data.js", import.meta.url);
+  assert.equal(readFileSync(data, "utf8"), generatedDisplayData());
+});
 
 function seeded(seed) {
   return () => {
@@ -30,23 +37,23 @@ test("long runs reflect within the display and visit real corners at irregular i
       t += delta;
       const frame = motion.step(delta);
       assert.ok(frame.x2 >= 0 && frame.x2 <= maxX * 2);
-      assert.ok(frame.y >= 0 && frame.y <= maxY);
+      assert.ok(frame.y2 >= 0 && frame.y2 <= maxY * 2);
       assert.ok(Math.abs(frame.x2 - previous.x2) <= 4);
-      assert.ok(Math.abs(frame.y - previous.y) <= 2);
+      assert.ok(Math.abs(frame.y2 - previous.y2) <= 3);
       assert.ok(frame.color >= 0 && frame.color < colorCount);
 
       const onBothEdges = (frame.x2 === 0 || frame.x2 === maxX * 2)
-        && (frame.y === 0 || frame.y === maxY);
+        && (frame.y2 === 0 || frame.y2 === maxY * 2);
       assert.equal(onBothEdges, frame.corner);
       if (frame.light >= 0) {
         assert.equal(frame.corner, true);
-        assert.equal(frame.light, (frame.y === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1));
+        assert.equal(frame.light, (frame.y2 === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1));
       }
 
       if (frame.corner && !previous.corner) {
         assert.ok(t - lastHit >= 50000 && t - lastHit <= 133000);
         times.add(Math.floor((t - lastHit) / 1000));
-        seen.add(frame.x2 + "," + frame.y);
+        seen.add(frame.x2 + "," + frame.y2);
         lastHit = t;
         hitCount++;
       }
@@ -64,12 +71,12 @@ test("long runs reflect within the display and visit real corners at irregular i
   assert.ok(times.size >= 40);
 });
 
-function readXpm(xpm, expectedWidth) {
+function readXpm(xpm, phase) {
   const [signature, header, ...body] = xpm.split("\n");
   const [columns, rows, inks, charsPerPixel] = header.split(" ").map(Number);
   assert.equal(signature, "! XPM2");
-  assert.equal(columns, expectedWidth);
-  assert.equal(rows, height);
+  assert.equal(columns, width + phase % 2);
+  assert.equal(rows, height + Math.floor(phase / 2));
   assert.equal(charsPerPixel, 1);
   assert.ok(inks <= 32);
   assert.equal(body.length, inks + rows);
@@ -89,26 +96,36 @@ function readXpm(xpm, expectedWidth) {
 }
 
 test("both styles have valid palettes at whole- and half-pixel positions", () => {
-  assert.notEqual(styles.dvd.bitmap(-1, false, -1), styles.badge.bitmap(-1, false, -1));
+  assert.notEqual(styles.dvd.bitmap(-1, 0, -1), styles.badge.bitmap(-1, 0, -1));
   for (const { bitmap } of Object.values(styles)) {
     const paints = new Set();
     for (let paint = -1; paint < colorCount; paint++) {
-      const sharp = bitmap(paint, false, -1);
-      const softened = bitmap(paint, true, -1);
-      readXpm(sharp, width);
-      readXpm(softened, width + 1);
-      paints.add(sharp);
+      paints.add(bitmap(paint, 0, -1));
+      for (let phase = 0; phase < 4; phase++) readXpm(bitmap(paint, phase, -1), phase);
     }
     assert.equal(paints.size, colorCount + 1);
+  }
+});
+
+test("two-axis interpolation conserves white coverage in every phase", () => {
+  const coverage = { "1": 1, "2": 2, "3": 3, "+": 4, "#": 0, ".": 0 };
+  for (const { bitmap } of Object.values(styles)) {
+    const sums = [];
+    for (let phase = 0; phase < 4; phase++) {
+      const pixels = readXpm(bitmap(-1, phase, -1), phase).join("");
+      sums.push([...pixels].reduce((sum, pixel) => sum + coverage[pixel], 0));
+    }
+    assert.ok(sums[0] > 0);
+    assert.ok(sums.every((sum) => sum === sums[0]));
   }
 });
 
 test("the hit flash lights just the contacted corner pixel in both palettes", () => {
   for (const { bitmap } of Object.values(styles)) {
     for (const paint of [-1, 0]) {
-      const resting = readXpm(bitmap(paint, false, -1), width).join("");
+      const resting = readXpm(bitmap(paint, 0, -1), 0).join("");
       for (let corner = 0; corner < 4; corner++) {
-        const hit = readXpm(bitmap(paint, false, corner), width).join("");
+        const hit = readXpm(bitmap(paint, 0, corner), 0).join("");
         const offset = (corner >= 2 ? (height - 1) * width : 0) + (corner % 2 ? width - 1 : 0);
         assert.equal(resting[offset], ".");
         assert.equal(hit[offset], paint < 0 ? "+" : "@");
