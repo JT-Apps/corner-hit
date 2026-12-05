@@ -1,0 +1,21 @@
+{
+  "name": "corner-hit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "busy-cli build",
+    "test": "node --test test/motion.test.js",
+    "app:install": "busy-cli app install",
+    "app:run": "busy-cli app run",
+    "app:stop": "busy-cli app stop"
+  },
+  "devDependencies": {
+    "@busy-app/cli": "0.6.0"
+  },
+  "overrides": {
+    "@busy-app/cli": {
+      "vite": "8.1.6"
+    }
+  }
+}
