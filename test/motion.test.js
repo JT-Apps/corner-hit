@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { height, rainbows, white, width } from "../src/display.js";
+import { colorCount, height, styles, width } from "../src/display.js";
 import { createMotion } from "../src/motion.js";
 
 const maxX = 72 - width;
@@ -18,7 +18,7 @@ test("long runs reflect within the display and visit real corners at irregular i
   const times = new Set();
   for (let seed = 1; seed <= 64; seed++) {
     const random = seeded(seed);
-    const motion = createMotion(maxX, maxY, rainbows.length, random);
+    const motion = createMotion(maxX, maxY, colorCount, random);
     let previous = motion.step(0);
     let lastHit = 0;
     let hitCount = 0;
@@ -33,7 +33,7 @@ test("long runs reflect within the display and visit real corners at irregular i
       assert.ok(frame.y >= 0 && frame.y <= maxY);
       assert.ok(Math.abs(frame.x - previous.x) <= 2);
       assert.ok(Math.abs(frame.y - previous.y) <= 2);
-      assert.ok(frame.color >= 0 && frame.color < rainbows.length);
+      assert.ok(frame.color >= 0 && frame.color < colorCount);
 
       const onBothEdges = (frame.x === 0 || frame.x === maxX)
         && (frame.y === 0 || frame.y === maxY);
@@ -59,22 +59,32 @@ test("long runs reflect within the display and visit real corners at irregular i
   assert.ok(times.size >= 40);
 });
 
-test("each prebuilt XPM palette has valid dimensions and colors", () => {
-  for (const xpm of [white, ...rainbows]) {
-    const [signature, header, ...body] = xpm.split("\n");
-    const [columns, rows, inks, charsPerPixel] = header.split(" ").map(Number);
-    assert.equal(signature, "! XPM2");
-    assert.equal(columns, width);
-    assert.equal(rows, height);
-    assert.equal(charsPerPixel, 1);
-    assert.ok(inks <= 32);
-    assert.equal(body.length, inks + rows);
-    const alphabet = new Set(body.slice(0, inks).map((line) => line[0]));
-    assert.equal(alphabet.size, inks);
-    for (const row of body.slice(inks)) {
-      assert.equal(row.length, columns);
-      for (const ink of row) assert.ok(alphabet.has(ink));
+test("both styles fill the same bounce bounds and have valid white and rainbow masks", () => {
+  assert.notEqual(styles.dvd.white, styles.badge.white);
+  for (const { white, rainbows } of Object.values(styles)) {
+    assert.equal(rainbows.length, colorCount);
+    assert.equal(new Set(rainbows).size, colorCount);
+    for (const xpm of [white, ...rainbows]) {
+      const [signature, header, ...body] = xpm.split("\n");
+      const [columns, rows, inks, charsPerPixel] = header.split(" ").map(Number);
+      assert.equal(signature, "! XPM2");
+      assert.equal(columns, width);
+      assert.equal(rows, height);
+      assert.equal(charsPerPixel, 1);
+      assert.ok(inks <= 32);
+      assert.equal(body.length, inks + rows);
+      const alphabet = new Set(body.slice(0, inks).map((line) => line[0]));
+      assert.equal(alphabet.size, inks);
+      const pixels = body.slice(inks);
+      const lit = /[^.#]/;
+      assert.ok(lit.test(pixels[0]));
+      assert.ok(lit.test(pixels.at(-1)));
+      assert.ok(pixels.some((row) => lit.test(row[0])));
+      assert.ok(pixels.some((row) => lit.test(row.at(-1))));
+      for (const row of pixels) {
+        assert.equal(row.length, columns);
+        for (const ink of row) assert.ok(alphabet.has(ink));
+      }
     }
   }
-  assert.equal(new Set(rainbows).size, rainbows.length);
 });

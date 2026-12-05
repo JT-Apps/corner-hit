@@ -1,10 +1,10 @@
 # Corner Hit
 
-An ALMOST badge bounces around your BUSY Bar. Every so often it finally lands in a corner.
+The BUSY logo bounces around your BUSY Bar, with the slow suspense of a DVD-era screensaver. Every so often it finally lands in a corner.
 
-Open it for white on black. Press the wheel to switch to rainbow. Press Start to turn a dim 24-hour clock on or off. Press Back to exit. Your choices carry across launches.
+Turn the wheel clockwise for the regular BUSY badge and counterclockwise for the DVD-style BUSY wordmark. Press the wheel for rainbow. Press Start to show a dim clock or Back to exit. The first launch shows the DVD-style wordmark in white on black, and your choices carry across launches.
 
-The badge travels at a steady pace, reflecting off each edge. Each run has a different duration and ends in a genuine corner hit. Rounding near an edge never counts as a hit.
+Both styles follow the same path when you switch. The logo reflects off the edges at a steady pace, and each run has a different duration before a genuine corner hit.
 
 ```sh
 npm ci
@@ -14,4 +14,4 @@ npm run app:install
 npm run app:run
 ```
 
-For the official emulator, append `-- --addr 127.0.0.1:8640` to install and run.
+For the official emulator, append `-- --addr 127.0.0.1:8640` to install and run. See [the artwork notes](ARTWORK.md) for third-party marks and publication status.

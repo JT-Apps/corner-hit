@@ -1,8 +1,8 @@
 {
   "format_version": 1,
-  "id": "io.github.jt-apps.corner_hit_art",
+  "id": "io.github.jt-apps.corner_hit",
   "name": "Corner Hit",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api_version": "27.14.0",
-  "description": "A bouncing ALMOST badge. Wait for the corner."
+  "description": "Two bouncing BUSY logos. Wait for the corner."
 }

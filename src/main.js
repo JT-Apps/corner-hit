@@ -1,12 +1,12 @@
 import manifest from "./appmeta/manifest.json";
 import { createMotion } from "./motion.js";
-import { height, width, white, rainbows } from "./display.js";
+import { colorCount, height, styles, width } from "./display.js";
 
 const API = "http://localhost/api/";
 const DISPLAY_WIDTH = 72;
 const DISPLAY_HEIGHT = 16;
 const FRAME_MS = 40;
-const motion = createMotion(DISPLAY_WIDTH - width, DISPLAY_HEIGHT - height, rainbows.length);
+const motion = createMotion(DISPLAY_WIDTH - width, DISPLAY_HEIGHT - height, colorCount);
 
 function readPreference(key) {
   try {
@@ -26,6 +26,7 @@ function writePreference(key, enabled) {
 
 let rainbow = readPreference("rainbow");
 let clockOn = readPreference("clock");
+let useBadge = readPreference("badge");
 let clockText = " ";
 let refreshClockAt = 0;
 let lastTick = Date.now();
@@ -71,12 +72,13 @@ async function frame() {
   }
 
   const paint = rainbow ? position.color : -1;
-  const nextLogo = position.x + "," + position.y + "," + paint;
+  const nextLogo = position.x + "," + position.y + "," + paint + "," + useBadge;
   if (nextLogo !== sentLogo) {
+    const style = useBadge ? styles.badge : styles.dvd;
     elements.push({
       id: "logo", type: "xpmbitmap", align: "top_left",
       x: position.x, y: position.y, z_index: 1,
-      data: rainbow ? rainbows[paint] : white,
+      data: rainbow ? style.rainbows[paint] : style.white,
     });
   }
 
@@ -102,6 +104,16 @@ async function frame() {
 }
 
 const unbind = listen("input", (event) => {
+  if (event.key === "encoder") {
+    if (event.action === "clockwise" && !useBadge) {
+      useBadge = true;
+      writePreference("badge", useBadge);
+    } else if (event.action === "counterclockwise" && useBadge) {
+      useBadge = false;
+      writePreference("badge", useBadge);
+    }
+    return;
+  }
   if (event.action !== "short") return;
   if (event.key === "ok") {
     rainbow = !rainbow;
