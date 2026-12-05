@@ -56,21 +56,21 @@ export function createMotion(maxX, maxY, paletteSize, random = Math.random) {
       const rawY = reflect(down, maxY, leg.fromBottom);
       const corner = progress === 1;
       let x2 = Math.round(rawX * 2);
-      let y2 = Math.round(rawY * 2);
+      let y = Math.round(rawY);
 
-      if (!corner && (x2 === 0 || x2 === maxX * 2) && (y2 === 0 || y2 === maxY * 2)) {
+      if (!corner && (x2 === 0 || x2 === maxX * 2) && (y === 0 || y === maxY)) {
         // Rounding two near-wall positions must never turn a near miss into a hit.
         const xTime = Math.abs(across - Math.round(across)) / leg.across;
         const yTime = Math.abs(down - Math.round(down)) / leg.down;
-        if (xTime < yTime) y2 = y2 === 0 ? 1 : maxY * 2 - 1;
+        if (xTime < yTime) y = y === 0 ? 1 : maxY - 1;
         else x2 = x2 === 0 ? 1 : maxX * 2 - 1;
       }
 
       const hits = Math.floor(across) + Math.floor(down) - (corner ? 1 : 0);
       const light = corner && elapsed < leg.durationMs + CORNER_LIGHT_MS
-        ? (y2 === 0 ? 0 : 2) + (x2 === 0 ? 0 : 1)
+        ? (y === 0 ? 0 : 2) + (x2 === 0 ? 0 : 1)
         : -1;
-      return { x2, y2, corner, light, color: (leg.color + hits) % paletteSize };
+      return { x2, y, corner, light, color: (leg.color + hits) % paletteSize };
     },
   };
 }

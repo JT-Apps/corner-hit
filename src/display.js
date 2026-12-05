@@ -34,10 +34,8 @@ function makeStyle(sprite) {
       }
 
       if (paint !== tint) {
-        const [quarter, half, threeQuarters, full] = paletteLayers[paint];
-        const both = MASK + quarter + half + threeQuarters + full;
-        const single = MASK + half + full;
-        palettes = [MASK + full, single, single, both];
+        const [half, full] = paletteLayers[paint];
+        palettes = [MASK + full, MASK + full + half];
         rainbow = [];
         tint = paint;
       }
@@ -48,7 +46,7 @@ function makeStyle(sprite) {
           addGlint(frame.rainbowRows, light, "@"));
       }
       if (rainbow[phase] === undefined) {
-        rainbow[phase] = xpm(frame.columns, frame.rows, palette, frame.rainbowInkCount, frame.rainbowRows);
+        rainbow[phase] = xpm(frame.columns, height, palette, frame.rainbowInkCount, frame.rainbowRows);
       }
       return rainbow[phase];
     },

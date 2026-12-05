@@ -104,14 +104,13 @@ async function frame() {
   }
 
   const paint = rainbow ? position.color : -1;
-  const nextLogo = position.x2 + "," + position.y2 + "," + paint + "," + useBadge + "," + position.light;
+  const nextLogo = position.x2 + "," + position.y + "," + paint + "," + useBadge + "," + position.light;
   if (nextLogo !== sentLogo) {
     const style = useBadge ? styles.badge : styles.dvd;
-    const phase = (position.y2 % 2) * 2 + position.x2 % 2;
     elements.push({
       id: "logo", type: "xpmbitmap", align: "top_left",
-      x: Math.floor(position.x2 / 2), y: Math.floor(position.y2 / 2), z_index: 1,
-      data: style.bitmap(paint, phase, position.light),
+      x: Math.floor(position.x2 / 2), y: position.y, z_index: 1,
+      data: style.bitmap(paint, position.x2 % 2, position.light),
     });
   }
 

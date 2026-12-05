@@ -7,93 +7,79 @@ const SPECTRUM = [
   "#B7F079", "#73ED99", "#5BECBF", "#51DFEE", "#63B9FF",
   "#8A9CFF", "#A584FF", "#C67BFA", "#EA7CE2", "#FF83B4",
 ];
-const KEYS = ["ABCDEFG", "HIJKLMN", "OPQRSTU", "VWXYZab"];
-const PHASE_COVERAGE = [[3], [1, 3], [1, 3], [0, 1, 2, 3]];
-const WHITE_KEYS = "123+";
-const WHITE_VALUES = ["#404040", "#808080", "#BFBFBF", "#FFF"];
+const INKS = "ABCDEFGHIJKLMNO";
+const SOFT_INKS = "abcdefghijklmno";
 const BASE = "! XPM2\n";
 const MASK = ". c none\n# c #000\n";
-const BANDS = KEYS[0].length;
+const WHITE = "+ c #FFF\n";
+const SOFT_WHITE = "~ c #808080\n";
 
 export const width = dvd[0].length;
 export const height = dvd.length;
 export const colorCount = SPECTRUM.length;
 
-function shade(color, coverage) {
-  const rgb = Number.parseInt(color.slice(1), 16);
-  let hex = "#";
-  for (const shift of [16, 8, 0]) {
-    hex += Math.round(((rgb >> shift) & 255) * coverage).toString(16).padStart(2, "0");
-  }
-  return hex;
+function dim(color) {
+  const hex = Number.parseInt(color.slice(1), 16);
+  const half = (hex & 0xFEFEFE) >> 1;
+  return "#" + half.toString(16).padStart(6, "0");
 }
-
-const shades = [0.25, 0.5, 0.75, 1].map((coverage) => {
-  return SPECTRUM.map((color) => shade(color, coverage));
+const softSpectrum = SPECTRUM.map(dim);
+const palettes = SPECTRUM.map((_, shift) => {
+  let solid = "";
+  let soft = "";
+  for (let i = 0; i < colorCount; i++) {
+    const color = (i + shift * 4) % colorCount;
+    solid += INKS[i] + " c " + SPECTRUM[color] + "\n";
+    soft += SOFT_INKS[i] + " c " + softSpectrum[color] + "\n";
+  }
+  return [soft, solid];
 });
 
-const paletteLayers = SPECTRUM.map((_, shift) => {
-  return shades.map((layer, level) => {
-    let inks = "";
-    for (let band = 0; band < BANDS; band++) {
-      const color = (band * 2 + shift * 4) % colorCount;
-      inks += KEYS[level][band] + " c " + layer[color] + "\n";
-    }
-    return inks;
-  });
-});
-
-function masks(sprite, phase) {
-  const shiftX = phase % 2;
-  const shiftY = Math.floor(phase / 2);
-  const columns = width + shiftX;
-  const rows = height + shiftY;
+function masks(sprite, half) {
+  const columns = width + Number(half);
   const whiteRows = [];
   const rainbowRows = [];
 
-  for (let y = 0; y < rows; y++) {
-    const upper = sprite[y - shiftY] || "";
-    const lower = sprite[y] || "";
+  for (const row of sprite) {
     let mono = "";
     let color = "";
     for (let x = 0; x < columns; x++) {
-      const a = upper[x - shiftX];
-      const b = upper[x];
-      const c = lower[x - shiftX];
-      const d = lower[x];
-      const count = Number(a === "+") + Number(b === "+") + Number(c === "+") + Number(d === "+");
+      const right = row[x];
+      const left = half ? row[x - 1] : right;
+      const count = Number(left === "+") + Number(right === "+");
       if (count === 0) {
-        const pixel = a === "#" || b === "#" || c === "#" || d === "#" ? "#" : ".";
+        const pixel = left === "#" || right === "#" ? "#" : ".";
         mono += pixel;
         color += pixel;
       } else {
-        // A whole coordinate repeats its samples. A half step shares light between adjacent LEDs.
-        const band = Math.max(0, Math.min(BANDS - 1, Math.floor((x - shiftX / 2) * BANDS / width)));
-        mono += WHITE_KEYS[count - 1];
-        color += KEYS[count - 1][band];
+        // Mix adjacent pixels at the half step. Keep glyph interiors crisp at whole pixels.
+        const band = Math.min(colorCount - 1, Math.floor(x * colorCount / width));
+        mono += count === 2 ? "+" : "~";
+        color += count === 2 ? INKS[band] : SOFT_INKS[band];
       }
     }
     whiteRows.push(mono);
     rainbowRows.push(color);
   }
-  return { columns, rows, whiteRows: whiteRows.join("\n"), rainbowRows: rainbowRows.join("\n") };
+  return { columns, whiteRows, rainbowRows };
 }
 
-function xpm(columns, rows, palette, inkCount, pixels) {
-  return BASE + columns + " " + rows + " " + inkCount + " 1\n" + palette + pixels;
+function xpm(columns, palette, inkCount, rows) {
+  return BASE + columns + " " + height + " " + inkCount + " 1\n" + palette + rows;
 }
 
 function prepareStyle(sprite) {
-  return PHASE_COVERAGE.map((levels, phase) => {
-    const frame = masks(sprite, phase);
-    const whitePalette = MASK + levels.map((level) => {
-      return WHITE_KEYS[level] + " c " + WHITE_VALUES[level] + "\n";
-    }).join("");
+  return [false, true].map((shifted) => {
+    const mask = masks(sprite, shifted);
+    const whiteRows = mask.whiteRows.join("\n");
+    const whitePalette = MASK + WHITE + (shifted ? SOFT_WHITE : "");
     return {
-      ...frame,
+      columns: mask.columns,
+      whiteRows,
+      rainbowRows: mask.rainbowRows.join("\n"),
       whitePalette,
-      white: xpm(frame.columns, frame.rows, whitePalette, levels.length + 2, frame.whiteRows),
-      rainbowInkCount: levels.length * BANDS + 2,
+      white: xpm(mask.columns, whitePalette, shifted ? 4 : 3, whiteRows),
+      rainbowInkCount: shifted ? colorCount * 2 + 2 : colorCount + 2,
     };
   });
 }
@@ -101,7 +87,7 @@ function prepareStyle(sprite) {
 export function generatedDisplayData() {
   return "// Generated by npm run artwork:generate.\n"
     + `export const width = ${width};\nexport const height = ${height};\n`
-    + `export const paletteLayers = ${JSON.stringify(paletteLayers, null, 2)};\n`
+    + `export const paletteLayers = ${JSON.stringify(palettes, null, 2)};\n`
     + `export const frames = ${JSON.stringify({ dvd: prepareStyle(dvd), badge: prepareStyle(badge) }, null, 2)};\n`;
 }
 

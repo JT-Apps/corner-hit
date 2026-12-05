@@ -37,23 +37,23 @@ test("long runs reflect within the display and visit real corners at irregular i
       t += delta;
       const frame = motion.step(delta);
       assert.ok(frame.x2 >= 0 && frame.x2 <= maxX * 2);
-      assert.ok(frame.y2 >= 0 && frame.y2 <= maxY * 2);
+      assert.ok(frame.y >= 0 && frame.y <= maxY);
       assert.ok(Math.abs(frame.x2 - previous.x2) <= 4);
-      assert.ok(Math.abs(frame.y2 - previous.y2) <= 3);
+      assert.ok(Math.abs(frame.y - previous.y) <= 2);
       assert.ok(frame.color >= 0 && frame.color < colorCount);
 
       const onBothEdges = (frame.x2 === 0 || frame.x2 === maxX * 2)
-        && (frame.y2 === 0 || frame.y2 === maxY * 2);
+        && (frame.y === 0 || frame.y === maxY);
       assert.equal(onBothEdges, frame.corner);
       if (frame.light >= 0) {
         assert.equal(frame.corner, true);
-        assert.equal(frame.light, (frame.y2 === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1));
+        assert.equal(frame.light, (frame.y === 0 ? 0 : 2) + (frame.x2 === 0 ? 0 : 1));
       }
 
       if (frame.corner && !previous.corner) {
         assert.ok(t - lastHit >= 50000 && t - lastHit <= 133000);
         times.add(Math.floor((t - lastHit) / 1000));
-        seen.add(frame.x2 + "," + frame.y2);
+        seen.add(frame.x2 + "," + frame.y);
         lastHit = t;
         hitCount++;
       }
@@ -75,8 +75,8 @@ function readXpm(xpm, phase) {
   const [signature, header, ...body] = xpm.split("\n");
   const [columns, rows, inks, charsPerPixel] = header.split(" ").map(Number);
   assert.equal(signature, "! XPM2");
-  assert.equal(columns, width + phase % 2);
-  assert.equal(rows, height + Math.floor(phase / 2));
+  assert.equal(columns, width + phase);
+  assert.equal(rows, height);
   assert.equal(charsPerPixel, 1);
   assert.ok(inks <= 32);
   assert.equal(body.length, inks + rows);
@@ -101,17 +101,17 @@ test("both styles have valid palettes at whole- and half-pixel positions", () =>
     const paints = new Set();
     for (let paint = -1; paint < colorCount; paint++) {
       paints.add(bitmap(paint, 0, -1));
-      for (let phase = 0; phase < 4; phase++) readXpm(bitmap(paint, phase, -1), phase);
+      for (let phase = 0; phase < 2; phase++) readXpm(bitmap(paint, phase, -1), phase);
     }
     assert.equal(paints.size, colorCount + 1);
   }
 });
 
-test("two-axis interpolation conserves white coverage in every phase", () => {
-  const coverage = { "1": 1, "2": 2, "3": 3, "+": 4, "#": 0, ".": 0 };
+test("horizontal interpolation conserves white coverage in both phases", () => {
+  const coverage = { "~": 1, "+": 2, "#": 0, ".": 0 };
   for (const { bitmap } of Object.values(styles)) {
     const sums = [];
-    for (let phase = 0; phase < 4; phase++) {
+    for (let phase = 0; phase < 2; phase++) {
       const pixels = readXpm(bitmap(-1, phase, -1), phase).join("");
       sums.push([...pixels].reduce((sum, pixel) => sum + coverage[pixel], 0));
     }
